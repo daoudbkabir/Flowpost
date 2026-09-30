@@ -187,6 +187,12 @@ function App() {
     }
   });
   const [activeCreateId, setActiveCreateId] = useState(null);
+  const [savedFlash, setSavedFlash] = useState(null);
+
+  const flashSaved = (kind) => {
+    setSavedFlash(kind);
+    window.setTimeout(() => setSavedFlash(null), 1800);
+  };
 
   useEffect(() => {
     try {
@@ -274,6 +280,19 @@ function App() {
     setSavedIdeas((currentIdeas) =>
       currentIdeas.filter((idea) => idea.id !== ideaId)
     );
+
+    setResearchData((currentResearch) => {
+      const { [ideaId]: _removed, ...rest } = currentResearch;
+      return rest;
+    });
+
+    setCreateData((currentCreate) => {
+      const { [ideaId]: _removed, ...rest } = currentCreate;
+      return rest;
+    });
+
+    setActiveResearchId((currentId) => (currentId === ideaId ? null : currentId));
+    setActiveCreateId((currentId) => (currentId === ideaId ? null : currentId));
   };
 
   const startResearch = (idea) => {
@@ -293,7 +312,7 @@ function App() {
 
     setSavedIdeas((currentIdeas) =>
       currentIdeas.map((currentIdea) =>
-        currentIdea.id === idea.id
+        currentIdea.id === idea.id && currentIdea.status === "Saved"
           ? { ...currentIdea, status: "Researching" }
           : currentIdea
       )
@@ -318,10 +337,11 @@ function App() {
 
   const saveResearch = () => {
     if (!activeResearchId) return;
+    flashSaved("research");
 
     setSavedIdeas((currentIdeas) =>
       currentIdeas.map((currentIdea) =>
-        currentIdea.id === activeResearchId
+        currentIdea.id === activeResearchId && currentIdea.status === "Saved"
           ? { ...currentIdea, status: "Researching" }
           : currentIdea
       )
@@ -348,7 +368,9 @@ function App() {
         format: currentCreate[idea.id]?.format || "Short-form video",
         platform:
           currentCreate[idea.id]?.platform ||
-          idea.platforms?.[0] ||
+          idea.platforms?.find((platform) =>
+            platforms.includes(platform) && platform !== "Others"
+          ) ||
           "YouTube",
         brief: currentCreate[idea.id]?.brief || "",
         hook: currentCreate[idea.id]?.hook || "",
@@ -378,6 +400,7 @@ function App() {
 
   const saveDraft = () => {
     if (!activeCreateId) return;
+    flashSaved("draft");
 
     setCreateData((currentCreate) => ({
       ...currentCreate,
@@ -408,6 +431,22 @@ function App() {
     if (!activeCreateId) return null;
     return savedIdeas.find((idea) => idea.id === activeCreateId) || null;
   };
+
+  const createItems = Object.values(createData);
+  const workspaceStats = [
+    ["Ideas", savedIdeas.length],
+    [
+      "In Progress",
+      savedIdeas.filter((idea) => idea.status === "Researching").length +
+        createItems.filter((item) => item.status === "Draft").length,
+    ],
+    [
+      "Ready",
+      createItems.filter((item) => item.status === "Ready to publish").length,
+    ],
+    ["Scheduled", 0],
+    ["Published", 0],
+  ];
 
   return (
     <div className="app">
@@ -477,14 +516,10 @@ function App() {
                 </header>
 
                 <div className="workspace-stats">
-                  {dashboardStats.map(([label, value]) => (
+                  {workspaceStats.map(([label, value]) => (
                     <div className="workspace-stat-card" key={label}>
                       <span>{label}</span>
-                      <strong>
-                        {label === "Ideas"
-                          ? Number(value) + savedIdeas.length
-                          : value}
-                      </strong>
+                      <strong>{value}</strong>
                     </div>
                   ))}
                 </div>
@@ -802,7 +837,7 @@ function App() {
                           type="button"
                           onClick={saveResearch}
                         >
-                          Save Research
+                          {savedFlash === "research" ? "Saved" : "Save Research"}
                           <span aria-hidden="true">✓</span>
                         </button>
 
@@ -1019,7 +1054,7 @@ function App() {
                           type="button"
                           onClick={saveDraft}
                         >
-                          Save Draft
+                          {savedFlash === "draft" ? "Saved" : "Save Draft"}
                           <span aria-hidden="true">✓</span>
                         </button>
 
