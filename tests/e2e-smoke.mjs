@@ -58,14 +58,18 @@ try {
   const download = await downloadPromise;
   const backupPath = await download.path();
   if (!backupPath) throw new Error("Workspace backup export did not produce a file.");
-  const restoreDialog = page.waitForEvent("dialog");
+  const confirmDialog = page.waitForEvent("dialog");
   const chooserPromise = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Import workspace backup" }).click();
   const chooser = await chooserPromise;
   await chooser.setFiles(backupPath);
-  const dialog = await restoreDialog;
-  if (dialog.message() !== "Workspace backup restored.") throw new Error("Backup restore did not report success.");
-  await dialog.accept();
+  const confirmation = await confirmDialog;
+  if (confirmation.type() !== "confirm" || !confirmation.message().startsWith("Restore this backup")) throw new Error("Backup restore confirmation was not shown.");
+  const restoreDialog = page.waitForEvent("dialog");
+  await confirmation.accept();
+  const restored = await restoreDialog;
+  if (restored.type() !== "alert" || restored.message() !== "Workspace backup restored.") throw new Error("Backup restore did not report success.");
+  await restored.accept();
   if (pageErrors.length) throw new Error(`Browser runtime errors: ${pageErrors.join(" | ")}`);
   console.log("PASS: landing, navigation, Discover, Ideas, Research, Create, Publish, Analytics persistence, backup export/import.");
 } finally { if (browser) await browser.close(); server.kill("SIGTERM"); }
