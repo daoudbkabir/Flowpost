@@ -1,0 +1,68 @@
+import { spawn } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
+import { chromium } from "playwright";
+const server = spawn("npm", ["run", "preview", "--", "--host", "127.0.0.1", "--port", "4173"], { stdio: "ignore", shell: process.platform === "win32" });
+let browser;
+try {
+  let ready = false;
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    try { const response = await fetch("http://127.0.0.1:4173"); if (response.ok) { ready = true; break; } } catch {}
+    await delay(500);
+  }
+  if (!ready) throw new Error("Vite preview did not become ready.");
+  browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage({ acceptDownloads: true });
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.goto("http://127.0.0.1:4173", { waitUntil: "networkidle" });
+  await page.getByRole("heading", { name: /From idea to published content/i }).waitFor();
+  await page.getByRole("button", { name: "Get started", exact: true }).click();
+  await page.getByRole("button", { name: "Discover", exact: true }).click();
+  await page.getByRole("button", { name: /Add opportunity/i }).click();
+  await page.getByLabel("Title *").fill("E2E QA Opportunity");
+  await page.getByLabel("Category").fill("QA");
+  await page.getByLabel("Description").fill("A browser-driven workflow verification entry.");
+  await page.getByRole("button", { name: "Save opportunity" }).click();
+  await page.getByRole("heading", { name: "E2E QA Opportunity" }).waitFor();
+  await page.getByRole("button", { name: "Save to Ideas" }).click();
+  await page.getByRole("heading", { name: "Ideas", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "E2E QA Opportunity" }).waitFor();
+  await page.getByRole("button", { name: /Open research/i }).click();
+  await page.getByRole("heading", { name: "Develop your idea" }).waitFor();
+  await page.getByLabel("Research notes").fill("Verified research notes from browser E2E.");
+  await page.getByRole("button", { name: /Save Research/i }).click();
+  await page.getByRole("button", { name: /Move to Create/i }).click();
+  await page.getByRole("heading", { name: "Build your content" }).waitFor();
+  await page.getByLabel("Content title").fill("E2E Content Draft");
+  await page.getByLabel("Brief").fill("Explain the value of a connected creator workflow.");
+  await page.getByLabel("Hook").fill("One idea can become a complete publishing workflow.");
+  await page.getByLabel("Draft").fill("This is a test-only script and will not be published.");
+  await page.getByRole("button", { name: /Move to Publish/i }).click();
+  await page.getByRole("heading", { name: "Review & publishing queue" }).waitFor();
+  await page.getByRole("heading", { name: "E2E Content Draft" }).waitFor();
+  await page.getByRole("button", { name: "Record as published" }).click();
+  await page.getByRole("button", { name: "Analytics", exact: true }).click();
+  await page.getByRole("heading", { name: "Performance log" }).waitFor();
+  await page.getByLabel("Views").fill("1234");
+  await page.getByLabel("Engagements").fill("56");
+  await page.getByLabel("Followers gained").fill("7");
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Get started", exact: true }).click();
+  await page.getByRole("button", { name: "Analytics", exact: true }).click();
+  await page.getByLabel("Views").waitFor();
+  if (await page.getByLabel("Views").inputValue() !== "1234") throw new Error("Analytics values did not persist after reload.");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export workspace data" }).click();
+  const download = await downloadPromise;
+  const backupPath = await download.path();
+  if (!backupPath) throw new Error("Workspace backup export did not produce a file.");
+  page.once("dialog", (dialog) => dialog.accept());
+  const chooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Import workspace backup" }).click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles(backupPath);
+  await page.getByText("Workspace backup restored.").waitFor();
+  if (pageErrors.length) throw new Error(`Browser runtime errors: ${pageErrors.join(" | ")}`);
+  console.log("PASS: landing, navigation, Discover, Ideas, Research, Create, Publish, Analytics persistence, backup export/import.");
+} finally { if (browser) await browser.close(); server.kill("SIGTERM"); }
