@@ -20,7 +20,7 @@ try {
   await page.getByRole("button", { name: "Discover", exact: true }).click();
   await page.getByRole("button", { name: /Add opportunity/i }).click();
   await page.getByLabel("Title *").fill("E2E QA Opportunity");
-  await page.getByLabel("Category").fill("QA");
+  await page.getByRole("textbox", { name: "Category", exact: true }).fill("QA");
   await page.getByLabel("Description").fill("A browser-driven workflow verification entry.");
   await page.getByRole("button", { name: "Save opportunity" }).click();
   await page.getByRole("heading", { name: "E2E QA Opportunity" }).waitFor();
