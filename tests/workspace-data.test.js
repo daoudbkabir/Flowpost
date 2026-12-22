@@ -33,3 +33,10 @@ test("accepts records with matching IDs", () => {
     drafts: { "idea-1": { ideaId: "idea-1", title: "Draft" } },
   }).valid, true);
 });
+
+test("validates optional discover entries in backups", () => {
+  assert.equal(validateWorkspaceBackup({ ideas: [], research: {}, drafts: {}, discover: [{ id: "d1", title: "Opportunity" }] }).valid, true);
+  assert.equal(validateWorkspaceBackup({ ideas: [], research: {}, drafts: {}, discover: [{ id: "d1", title: "A" }, { id: "d1", title: "B" }] }).valid, false);
+  assert.equal(validateWorkspaceBackup({ ideas: [], research: {}, drafts: {}, discover: [{ id: "d1", title: "" }] }).valid, false);
+  assert.equal(validateWorkspaceBackup({ ideas: [], research: {}, drafts: {}, discover: {} }).valid, false);
+});
