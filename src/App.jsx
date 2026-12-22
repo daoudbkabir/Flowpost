@@ -494,16 +494,7 @@ function App() {
 
   const moveToPublish = () => {
     if (!activeCreateId) return;
-
-    setCreateData((currentCreate) => ({
-      ...currentCreate,
-      [activeCreateId]: {
-        ...(currentCreate[activeCreateId] || {}),
-        status: "Ready to publish",
-        updatedAt: new Date().toISOString(),
-      },
-    }));
-
+    updateCreateRecord(activeCreateId, { status: "Ready to publish", scheduledAt: "" });
     openWorkspaceView("Publish");
   };
 
@@ -515,18 +506,16 @@ function App() {
   const createItems = Object.values(createData);
   const workspaceStats = [
     ["Ideas", savedIdeas.length],
-    [
-      "In Progress",
-      savedIdeas.filter((idea) => idea.status === "Researching").length +
-        createItems.filter((item) => item.status === "Draft").length,
-    ],
-    [
-      "Ready",
-      createItems.filter((item) => item.status === "Ready to publish").length,
-    ],
-    ["Scheduled", 0],
-    ["Published", 0],
+    ["Research records", researchItems.length],
+    ["Drafts", createItems.filter((item) => item.status === "Draft").length],
+    ["Ready for review", createItems.filter((item) => item.status === "Ready to publish").length],
+    ["Published (manual)", createItems.filter((item) => item.status === "Published").length],
   ];
+  const updateCreateRecord = (ideaId, updates) => {
+    setCreateData((items) => ({ ...items, [ideaId]: { ...(items[ideaId] || {}), ...updates, updatedAt: new Date().toISOString() } }));
+  };
+  const publishQueue = createItems.filter((item) => ["Ready to publish", "Scheduled"].includes(item.status));
+  const publishedItems = createItems.filter((item) => item.status === "Published");
 
   return (
     <div className="app">
@@ -1180,30 +1169,50 @@ function App() {
               </>
             )}
 
-            {workspaceView !== "Dashboard" &&
-              workspaceView !== "Discover" &&
-              workspaceView !== "Ideas" &&
-              workspaceView !== "Research" &&
-              workspaceView !== "Create" && (
-                <section className="workspace-empty">
-                  <span className="section-label">
-                    {workspaceView.toUpperCase()}
-                  </span>
-
-                  <h1>
-                    {workspaceView === "Publish" && "Publishing workspace"}
-                    {workspaceView === "Analytics" && "Analytics & learning"}
-                    {workspaceView === "Settings" && "Workspace settings"}
-                  </h1>
-
-                  <p>
-                    This section is part of the FlowPost product direction and will be
-                    developed in the next phase.
-                  </p>
-
-                  <span className="badge">Coming next</span>
+            {workspaceView === "Publish" && (
+              <>
+                <header className="workspace-header"><div><span className="section-label">PUBLISH WORKSPACE</span><h1>Review & publishing queue</h1><p>Plan content and record publication manually. FlowPost does not publish to social platforms.</p></div><span className="badge">{publishQueue.length} awaiting action</span></header>
+                <section className="workspace-card"><strong>Local planning only</strong><p>Dates and status changes are stored in this browser. No platform account is connected and no content is sent externally.</p></section>
+                <section className="workspace-card"><div className="workspace-card-header"><div><span className="section-label">REVIEW QUEUE</span><h2>Ready & scheduled</h2></div></div>
+                  {publishQueue.length === 0 ? <div className="workspace-empty"><h2>Queue is clear</h2><p>Use “Move to Publish” from a content draft to add it here.</p><button className="secondary-button" type="button" onClick={() => openWorkspaceView("Ideas")}>Browse ideas</button></div> :
+                    <div className="workspace-discover-grid">{publishQueue.map((item) => <article className="workspace-card workspace-opportunity" key={item.ideaId}>
+                      <div className="workspace-opportunity-top"><span className="section-label">{item.platform || "Platform not set"}</span><span className="workspace-signal">{item.status}</span></div><h2>{item.title || "Untitled content"}</h2><p>{item.hook || item.brief || "No content brief added."}</p>
+                      <label><span>Planned date</span><input type="date" value={item.scheduledAt || ""} onChange={(event) => updateCreateRecord(item.ideaId, { scheduledAt: event.target.value, status: event.target.value ? "Scheduled" : "Ready to publish" })}/></label>
+                      <div className="workspace-opportunity-actions"><button className="secondary-button" type="button" onClick={() => { setActiveCreateId(item.ideaId); openWorkspaceView("Create"); }}>Edit draft</button><button className="primary-button" type="button" onClick={() => updateCreateRecord(item.ideaId, { status: "Published", publishedAt: new Date().toISOString(), scheduledAt: "" })}>Record as published</button></div>
+                    </article>)}</div>}
                 </section>
-              )}
+                <section className="workspace-card"><div className="workspace-card-header"><div><span className="section-label">PUBLISHED LOG</span><h2>Manually recorded</h2></div><span className="badge">{publishedItems.length} records</span></div>
+                  {publishedItems.length === 0 ? <p>No publications recorded yet.</p> : <div className="workspace-discover-grid">{publishedItems.map((item) => <article className="workspace-card workspace-opportunity" key={item.ideaId}><span className="workspace-signal">Recorded as published</span><h2>{item.title || "Untitled content"}</h2><p>{item.platform || "Platform not specified"} · {item.publishedAt ? new Date(item.publishedAt).toLocaleString() : "Date not recorded"}</p><button className="secondary-button" type="button" onClick={() => updateCreateRecord(item.ideaId, { status: "Ready to publish", publishedAt: "" })}>Return to queue</button></article>)}</div>}
+                </section>
+              </>
+            )}
+
+            {workspaceView === "Analytics" && (
+              <>
+                <header className="workspace-header"><div><span className="section-label">ANALYTICS</span><h1>Performance log</h1><p>Enter results manually. No live platform analytics are connected.</p></div><span className="badge">Manual data</span></header>
+                <div className="workspace-stats">
+                  <div className="workspace-stat-card"><span>Content records</span><strong>{createItems.length}</strong></div>
+                  <div className="workspace-stat-card"><span>Recorded published</span><strong>{publishedItems.length}</strong></div>
+                  <div className="workspace-stat-card"><span>Total views</span><strong>{createItems.reduce((sum, item) => sum + (Number(item.views) || 0), 0).toLocaleString()}</strong></div>
+                  <div className="workspace-stat-card"><span>Total engagements</span><strong>{createItems.reduce((sum, item) => sum + (Number(item.engagements) || 0), 0).toLocaleString()}</strong></div>
+                </div>
+                <div className="workspace-discover-grid">{createItems.length === 0 ? <section className="workspace-empty"><h2>No content records</h2><p>Create a draft to start tracking performance.</p></section> : createItems.map((item) => <article className="workspace-card workspace-opportunity" key={item.ideaId}><div className="workspace-opportunity-top"><span className="section-label">{item.platform || "Platform not set"}</span><span className="workspace-signal">{item.status || "Draft"}</span></div><h2>{item.title || "Untitled content"}</h2><div className="workspace-form-grid">
+                  <label><span>Views</span><input type="number" min="0" step="1" value={item.views ?? ""} onChange={(event) => updateCreateRecord(item.ideaId, { views: event.target.value })}/></label>
+                  <label><span>Engagements</span><input type="number" min="0" step="1" value={item.engagements ?? ""} onChange={(event) => updateCreateRecord(item.ideaId, { engagements: event.target.value })}/></label>
+                  <label><span>Followers gained</span><input type="number" min="0" step="1" value={item.followersGained ?? ""} onChange={(event) => updateCreateRecord(item.ideaId, { followersGained: event.target.value })}/></label>
+                </div></article>)}</div>
+              </>
+            )}
+
+            {workspaceView === "Settings" && (
+              <section className="workspace-card"><header className="workspace-header"><div><span className="section-label">SETTINGS</span><h1>Workspace settings</h1><p>Data is stored in this browser using localStorage.</p></div></header>
+                <p>Clearing browser site data can remove your ideas, research, and drafts. Export a backup before clearing this browser.</p>
+                <div className="workspace-create-actions">
+                  <button className="secondary-button" type="button" onClick={() => { const payload = { exportedAt: new Date().toISOString(), ideas: savedIdeas, research: researchData, drafts: createData }; const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = `flowpost-backup-${new Date().toISOString().slice(0, 10)}.json`; link.click(); URL.revokeObjectURL(url); }}>Export workspace data</button>
+                  <button className="secondary-button" type="button" onClick={() => { const input = document.createElement("input"); input.type = "file"; input.accept = "application/json,.json"; input.onchange = (event) => { const file = event.target.files?.[0]; if (!file) return; const reader = new FileReader(); reader.onload = () => { try { const backup = JSON.parse(String(reader.result)); if (!Array.isArray(backup.ideas) || !backup.research || !backup.drafts) throw new Error("Invalid backup"); setSavedIdeas(backup.ideas); setResearchData(backup.research); setCreateData(backup.drafts); window.alert("Workspace backup restored."); } catch { window.alert("Could not restore this backup. Check that it is a valid FlowPost export."); } }; reader.readAsText(file); }; input.click(); }}>Import workspace backup</button>
+                </div>
+              </section>
+            )}
           </main>
         </section>
       ) : (
