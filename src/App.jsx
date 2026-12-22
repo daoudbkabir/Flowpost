@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { validateWorkspaceBackup } from "./lib/workspace-data.js";
 
 const platforms = [
   "Facebook",
@@ -160,6 +161,18 @@ function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [workspaceView, setWorkspaceView] = useState("Dashboard");
+  const [discoverItems, setDiscoverItems] = useState(() => {
+    try {
+      const stored = window.localStorage.getItem("flowpost-discover-items");
+      return stored ? JSON.parse(stored) : discoverOpportunities.map((item, index) => ({ ...item, id: `seed-${index + 1}`, source: "sample" }));
+    } catch {
+      return discoverOpportunities.map((item, index) => ({ ...item, id: `seed-${index + 1}`, source: "sample" }));
+    }
+  });
+  const [discoverQuery, setDiscoverQuery] = useState("");
+  const [discoverCategory, setDiscoverCategory] = useState("All");
+  const [showDiscoverForm, setShowDiscoverForm] = useState(false);
+  const [discoverForm, setDiscoverForm] = useState({ title: "", category: "General", description: "", platforms: "Facebook, Instagram, YouTube" });
   const [savedIdeas, setSavedIdeas] = useState(() => {
     try {
       const storedIdeas = window.localStorage.getItem("flowpost-saved-ideas");
@@ -203,6 +216,14 @@ function App() {
     setSavedFlash(kind);
     window.setTimeout(() => setSavedFlash(null), 1800);
   };
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("flowpost-discover-items", JSON.stringify(discoverItems));
+    } catch {
+      // Local storage may be unavailable in some browser environments.
+    }
+  }, [discoverItems]);
 
   useEffect(() => {
     try {
@@ -266,6 +287,36 @@ function App() {
       behavior: "smooth",
     });
   };
+
+  const addDiscoverItem = (event) => {
+    event.preventDefault();
+    const title = discoverForm.title.trim();
+    if (!title) return;
+    const id = typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `discover-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    setDiscoverItems((items) => [...items, {
+      id, title, category: discoverForm.category.trim() || "General",
+      description: discoverForm.description.trim(),
+      platforms: [...new Set(discoverForm.platforms.split(",").map((item) => item.trim()).filter(Boolean))],
+      signal: "Added by you", source: "manual",
+      createdAt: new Date().toISOString(),
+    }]);
+    setDiscoverForm({ title: "", category: "General", description: "", platforms: "Facebook, Instagram, YouTube" });
+    setShowDiscoverForm(false);
+  };
+
+  const removeDiscoverItem = (id) => {
+    setDiscoverItems((items) => items.filter((item) => item.id !== id));
+  };
+
+  const filteredDiscoverItems = discoverItems.filter((item) => {
+    const query = discoverQuery.trim().toLowerCase();
+    const matchesQuery = !query || [item.title, item.description, item.category, ...(item.platforms || [])]
+      .some((value) => String(value || "").toLowerCase().includes(query));
+    return matchesQuery && (discoverCategory === "All" || item.category === discoverCategory);
+  });
+  const discoverCategories = ["All", ...new Set(discoverItems.map((item) => item.category).filter(Boolean))];
 
   const saveIdea = (opportunity) => {
     setSavedIdeas((currentIdeas) => {
@@ -478,22 +529,27 @@ function App() {
     }));
   };
 
-  const saveDraft = () => {
-    if (!activeCreateId) return;
-    flashSaved("draft");
+  const validateActiveDraft = () => {
+    const draft = createData[activeCreateId] || {};
+    if (!String(draft.title || "").trim()) {
+      flashSaved("invalid-title");
+      return false;
+    }
+    if (![draft.brief, draft.hook, draft.script].some((value) => String(value || "").trim())) {
+      flashSaved("invalid-content");
+      return false;
+    }
+    return true;
+  };
 
-    setCreateData((currentCreate) => ({
-      ...currentCreate,
-      [activeCreateId]: {
-        ...(currentCreate[activeCreateId] || {}),
-        status: "Draft",
-        updatedAt: new Date().toISOString(),
-      },
-    }));
+  const saveDraft = () => {
+    if (!activeCreateId || !validateActiveDraft()) return;
+    flashSaved("draft");
+    updateCreateRecord(activeCreateId, { status: "Draft" });
   };
 
   const moveToPublish = () => {
-    if (!activeCreateId) return;
+    if (!activeCreateId || !validateActiveDraft()) return;
     updateCreateRecord(activeCreateId, { status: "Ready to publish", scheduledAt: "" });
     openWorkspaceView("Publish");
   };
@@ -516,6 +572,16 @@ function App() {
   };
   const publishQueue = createItems.filter((item) => ["Ready to publish", "Scheduled"].includes(item.status));
   const publishedItems = createItems.filter((item) => item.status === "Published");
+  const recentActivity = [
+    ...savedIdeas.map((item) => ({ id: `idea-${item.id}`, title: item.title, detail: `Idea · ${item.category || "General"}`, date: item.updatedAt || item.createdAt })),
+    ...researchItems.map((item) => ({ id: `research-${item.ideaId}`, title: item.title, detail: "Research updated", date: item.updatedAt })),
+    ...createItems.map((item) => ({ id: `draft-${item.ideaId}`, title: item.title || "Untitled content", detail: `Content · ${item.status || "Draft"}`, date: item.updatedAt })),
+  ].filter((item) => item.date).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 6);
+  const nextActions = [
+    ...savedIdeas.filter((idea) => idea.status === "Saved").map((idea) => ({ id: idea.id, title: idea.title, label: "Start research", action: () => startResearch(idea) })),
+    ...createItems.filter((item) => item.status === "Draft").map((item) => ({ id: item.ideaId, title: item.title || "Untitled draft", label: "Continue draft", action: () => { setActiveCreateId(item.ideaId); openWorkspaceView("Create"); } })),
+    ...publishQueue.map((item) => ({ id: item.ideaId, title: item.title || "Untitled content", label: "Review queue", action: () => openWorkspaceView("Publish") })),
+  ].slice(0, 5);
 
   return (
     <div className="app">
@@ -595,47 +661,15 @@ function App() {
 
                 <div className="workspace-grid">
                   <section className="workspace-card">
-                    <div className="workspace-card-header">
-                      <div>
-                        <span className="section-label">TRENDING NOW</span>
-                        <h2>Content opportunities</h2>
-                      </div>
-                      <span className="badge">Preview</span>
-                    </div>
-
-                    <div className="workspace-trends">
-                      {trends.map((trend, index) => (
-                        <button
-                          className="workspace-trend"
-                          type="button"
-                          key={trend}
-                          onClick={() => openWorkspaceView("Discover")}
-                        >
-                          <span className="workspace-trend-number">0{index + 1}</span>
-                          <span>{trend}</span>
-                          <span aria-hidden="true">→</span>
-                        </button>
-                      ))}
-                    </div>
+                    <div className="workspace-card-header"><div><span className="section-label">RECENT ACTIVITY</span><h2>Latest workspace updates</h2></div></div>
+                    {recentActivity.length === 0 ? <p>Your activity will appear here as you add ideas, research, and drafts.</p> :
+                      <div className="workspace-trends">{recentActivity.map((item) => <div className="workspace-trend" key={item.id}><span className="workspace-trend-number">•</span><span><strong>{item.title}</strong><small>{item.detail} · {new Date(item.date).toLocaleDateString()}</small></span></div>)}</div>}
                   </section>
-
                   <section className="workspace-card">
-                    <div className="workspace-card-header">
-                      <div>
-                        <span className="section-label">NEXT UP</span>
-                        <h2>Your content workflow</h2>
-                      </div>
-                    </div>
-
-                    <div className="workspace-flow">
-                      <span>Research</span>
-                      <i aria-hidden="true">→</i>
-                      <span>AI Video Script</span>
-                      <i aria-hidden="true">→</i>
-                      <span>Review</span>
-                      <i aria-hidden="true">→</i>
-                      <span>Publish</span>
-                    </div>
+                    <div className="workspace-card-header"><div><span className="section-label">NEXT ACTIONS</span><h2>Keep your workflow moving</h2></div></div>
+                    {nextActions.length === 0 ? <p>No pending actions. Add a new idea or explore your opportunity library.</p> :
+                      <div className="workspace-trends">{nextActions.map((item) => <button className="workspace-trend" type="button" key={item.id} onClick={item.action}><span className="workspace-trend-number">→</span><span>{item.title}</span><span>{item.label}</span></button>)}</div>}
+                    <div className="workspace-create-actions"><button className="secondary-button" type="button" onClick={() => openWorkspaceView("Discover")}>Discover opportunities</button><button className="secondary-button" type="button" onClick={() => openWorkspaceView("Ideas")}>Open ideas</button></div>
                   </section>
                 </div>
               </>
@@ -643,61 +677,29 @@ function App() {
 
             {workspaceView === "Discover" && (
               <>
-                <header className="workspace-header">
-                  <div>
-                    <span className="section-label">DISCOVER</span>
-                    <h1>Content opportunities</h1>
-                    <p>Find topics and signals worth developing before you start creating.</p>
+                <header className="workspace-header"><div><span className="section-label">DISCOVER</span><h1>Content opportunities</h1><p>Manage your own opportunity backlog. Sample entries are illustrative, not live trend data.</p></div><button className="primary-button" type="button" onClick={() => setShowDiscoverForm((value) => !value)}>+ Add opportunity</button></header>
+                {showDiscoverForm && <form className="workspace-card workspace-idea-form" onSubmit={addDiscoverItem}>
+                  <div className="workspace-card-header"><div><span className="section-label">NEW OPPORTUNITY</span><h2>Add an opportunity</h2></div></div>
+                  <div className="workspace-form-grid">
+                    <label><span>Title *</span><input required maxLength={140} value={discoverForm.title} onChange={(event) => setDiscoverForm((form) => ({ ...form, title: event.target.value }))} placeholder="Opportunity title"/></label>
+                    <label><span>Category</span><input maxLength={40} value={discoverForm.category} onChange={(event) => setDiscoverForm((form) => ({ ...form, category: event.target.value }))}/></label>
+                    <label><span>Platforms</span><input value={discoverForm.platforms} onChange={(event) => setDiscoverForm((form) => ({ ...form, platforms: event.target.value }))}/></label>
                   </div>
-                  <span className="badge">Phase 1 Preview</span>
-                </header>
-
-                <section className="workspace-card workspace-discover-intro">
-                  <div className="workspace-card-header">
-                    <div>
-                      <span className="section-label">OPPORTUNITY FEED</span>
-                      <h2>What could you create next?</h2>
-                    </div>
-                  </div>
-
-                  <p>
-                    These are illustrative opportunities for the FlowPost Phase 1
-                    experience. They are not live trend data or external platform metrics.
-                  </p>
+                  <label><span>Description</span><textarea rows={3} maxLength={1200} value={discoverForm.description} onChange={(event) => setDiscoverForm((form) => ({ ...form, description: event.target.value }))}/></label>
+                  <div className="workspace-create-actions"><button className="secondary-button" type="button" onClick={() => setShowDiscoverForm(false)}>Cancel</button><button className="primary-button" type="submit">Save opportunity</button></div>
+                </form>}
+                <section className="workspace-card workspace-idea-tools">
+                  <label><span>Search opportunities</span><input type="search" value={discoverQuery} onChange={(event) => setDiscoverQuery(event.target.value)} placeholder="Search title, description, category, platform"/></label>
+                  <label><span>Category</span><select value={discoverCategory} onChange={(event) => setDiscoverCategory(event.target.value)}>{discoverCategories.map((category) => <option key={category}>{category}</option>)}</select></label>
+                  <span className="workspace-idea-count">{filteredDiscoverItems.length} of {discoverItems.length} opportunities</span>
                 </section>
-
-                <div className="workspace-discover-grid">
-                  {discoverOpportunities.map((opportunity) => (
-                    <article className="workspace-card workspace-opportunity" key={opportunity.title}>
-                      <div className="workspace-opportunity-top">
-                        <span className="section-label">{opportunity.category}</span>
-                        <span className="workspace-signal">{opportunity.signal}</span>
-                      </div>
-
-                      <h2>{opportunity.title}</h2>
-                      <p>{opportunity.description}</p>
-
-                      <div className="workspace-platform-tags">
-                        {opportunity.platforms.map((platform) => (
-                          <span key={platform}>{platform}</span>
-                        ))}
-                      </div>
-
-                      <button
-                        className="secondary-button workspace-save-button"
-                        type="button"
-                        onClick={() => saveIdea(opportunity)}
-                      >
-                        {savedIdeas.some(
-                          (idea) => idea.title === opportunity.title
-                        )
-                          ? "Saved to Ideas"
-                          : "Save to Ideas"}
-                        <span aria-hidden="true">→</span>
-                      </button>
-                    </article>
-                  ))}
-                </div>
+                {filteredDiscoverItems.length === 0 ? <section className="workspace-empty"><h2>No matching opportunities</h2><p>Try a different search or add a new opportunity.</p></section> :
+                  <div className="workspace-discover-grid">{filteredDiscoverItems.map((opportunity) => <article className="workspace-card workspace-opportunity" key={opportunity.id}>
+                    <div className="workspace-opportunity-top"><span className="section-label">{opportunity.category}</span><span className="workspace-signal">{opportunity.source === "manual" ? "Your entry" : opportunity.signal}</span></div>
+                    <h2>{opportunity.title}</h2><p>{opportunity.description}</p>
+                    <div className="workspace-platform-tags">{(opportunity.platforms || []).map((platform) => <span key={platform}>{platform}</span>)}</div>
+                    <div className="workspace-opportunity-actions"><button className="primary-button" type="button" onClick={() => saveIdea(opportunity)}>{savedIdeas.some((idea) => idea.title === opportunity.title) ? "Already saved" : "Save to Ideas"}</button>{opportunity.source === "manual" && <button className="secondary-button workspace-save-button" type="button" onClick={() => removeDiscoverItem(opportunity.id)}>Delete</button>}</div>
+                  </article>)}</div>}
               </>
             )}
 
@@ -1136,6 +1138,11 @@ function App() {
                     </div>
 
                     <section className="workspace-card workspace-create-panel">
+                      <div className="workspace-create-feedback" role="status" aria-live="polite">
+                        {savedFlash === "invalid-title" && "Add a content title before saving."}
+                        {savedFlash === "invalid-content" && "Add at least a brief, hook, or script before saving."}
+                        {savedFlash === "draft" && "Draft saved in this browser."}
+                      </div>
                       <div className="workspace-create-actions">
                         <button
                           className="secondary-button"
@@ -1209,7 +1216,7 @@ function App() {
                 <p>Clearing browser site data can remove your ideas, research, and drafts. Export a backup before clearing this browser.</p>
                 <div className="workspace-create-actions">
                   <button className="secondary-button" type="button" onClick={() => { const payload = { exportedAt: new Date().toISOString(), ideas: savedIdeas, research: researchData, drafts: createData }; const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = `flowpost-backup-${new Date().toISOString().slice(0, 10)}.json`; link.click(); URL.revokeObjectURL(url); }}>Export workspace data</button>
-                  <button className="secondary-button" type="button" onClick={() => { const input = document.createElement("input"); input.type = "file"; input.accept = "application/json,.json"; input.onchange = (event) => { const file = event.target.files?.[0]; if (!file) return; const reader = new FileReader(); reader.onload = () => { try { const backup = JSON.parse(String(reader.result)); if (!Array.isArray(backup.ideas) || !backup.research || !backup.drafts) throw new Error("Invalid backup"); setSavedIdeas(backup.ideas); setResearchData(backup.research); setCreateData(backup.drafts); window.alert("Workspace backup restored."); } catch { window.alert("Could not restore this backup. Check that it is a valid FlowPost export."); } }; reader.readAsText(file); }; input.click(); }}>Import workspace backup</button>
+                  <button className="secondary-button" type="button" onClick={() => { const input = document.createElement("input"); input.type = "file"; input.accept = "application/json,.json"; input.onchange = (event) => { const file = event.target.files?.[0]; if (!file) return; const reader = new FileReader(); reader.onload = () => { try { const backup = JSON.parse(String(reader.result)); const validation = validateWorkspaceBackup(backup); if (!validation.valid) throw new Error(validation.error); if (!window.confirm("Restore this backup and replace the current local workspace data? Export a backup first if you may need the current data.")) return; setSavedIdeas(backup.ideas); setResearchData(backup.research); setCreateData(backup.drafts); window.alert("Workspace backup restored."); } catch { window.alert("Could not restore this backup. Check that it is a valid FlowPost export."); } }; reader.readAsText(file); }; input.click(); }}>Import workspace backup</button>
                 </div>
               </section>
             )}
