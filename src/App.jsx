@@ -178,6 +178,16 @@ function App() {
   });
 
   const [activeResearchId, setActiveResearchId] = useState(null);
+  const [ideaFormOpen, setIdeaFormOpen] = useState(false);
+  const [editingIdeaId, setEditingIdeaId] = useState(null);
+  const [ideaSearch, setIdeaSearch] = useState("");
+  const [ideaCategoryFilter, setIdeaCategoryFilter] = useState("All");
+  const [ideaForm, setIdeaForm] = useState({
+    title: "",
+    category: "General",
+    description: "",
+    platforms: "Facebook, Instagram, YouTube",
+  });
   const [createData, setCreateData] = useState(() => {
     try {
       const storedCreate = window.localStorage.getItem("flowpost-create");
@@ -263,17 +273,87 @@ function App() {
         return currentIdeas;
       }
 
+      const id = typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `saved-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       return [
         ...currentIdeas,
         {
           ...opportunity,
-          id: `${opportunity.category}-${opportunity.title}`,
+          id,
           status: "Saved",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          origin: "discover",
         },
       ];
     });
 
     openWorkspaceView("Ideas");
+  };
+
+  const resetIdeaForm = () => {
+    setIdeaForm({ title: "", category: "General", description: "", platforms: "Facebook, Instagram, YouTube" });
+    setEditingIdeaId(null);
+    setIdeaFormOpen(false);
+  };
+
+  const submitIdea = (event) => {
+    event.preventDefault();
+    const title = ideaForm.title.trim();
+    if (!title) return;
+    const platformsList = [...new Set(ideaForm.platforms.split(",").map((item) => item.trim()).filter(Boolean))];
+    const timestamp = new Date().toISOString();
+
+    if (editingIdeaId) {
+      setSavedIdeas((items) => items.map((item) => item.id === editingIdeaId
+        ? { ...item, title, category: ideaForm.category.trim() || "General", description: ideaForm.description.trim(), platforms: platformsList, updatedAt: timestamp }
+        : item));
+      setResearchData((items) => items[editingIdeaId]
+        ? { ...items, [editingIdeaId]: { ...items[editingIdeaId], title, category: ideaForm.category.trim() || "General", updatedAt: timestamp } }
+        : items);
+    } else {
+      const id = typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `idea-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      setSavedIdeas((items) => [...items, {
+        id, title, category: ideaForm.category.trim() || "General",
+        description: ideaForm.description.trim(), platforms: platformsList,
+        status: "Saved", createdAt: timestamp, updatedAt: timestamp, origin: "manual",
+      }]);
+    }
+    resetIdeaForm();
+  };
+
+  const editIdea = (idea) => {
+    setEditingIdeaId(idea.id);
+    setIdeaForm({
+      title: idea.title || "",
+      category: idea.category || "General",
+      description: idea.description || "",
+      platforms: (idea.platforms || []).join(", "),
+    });
+    setIdeaFormOpen(true);
+  };
+
+  const filteredIdeas = savedIdeas.filter((idea) => {
+    const query = ideaSearch.trim().toLowerCase();
+    const matchesQuery = !query || [idea.title, idea.description, idea.category, ...(idea.platforms || [])]
+      .some((value) => String(value || "").toLowerCase().includes(query));
+    const matchesCategory = ideaCategoryFilter === "All" || idea.category === ideaCategoryFilter;
+    return matchesQuery && matchesCategory;
+  });
+  const ideaCategories = ["All", ...new Set(savedIdeas.map((idea) => idea.category).filter(Boolean))];
+  const researchItems = Object.values(researchData).sort((a, b) =>
+    String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))
+  );
+
+  const removeResearch = (ideaId) => {
+    setResearchData((items) => {
+      const { [ideaId]: _removed, ...rest } = items;
+      return rest;
+    });
+    setActiveResearchId((current) => current === ideaId ? null : current);
   };
 
   const removeIdea = (ideaId) => {
@@ -636,75 +716,88 @@ function App() {
               <>
                 <header className="workspace-header">
                   <div>
-                    <span className="section-label">IDEAS</span>
-                    <h1>Saved ideas</h1>
-                    <p>
-                      Keep promising opportunities in one place and develop them when
-                      you are ready.
-                    </p>
+                    <span className="section-label">IDEAS LIBRARY</span>
+                    <h1>Ideas</h1>
+                    <p>Create, organize, search, edit, and develop your content ideas.</p>
                   </div>
-
-                  <span className="badge">
-                    {savedIdeas.length} saved
-                  </span>
+                  <button className="primary-button" type="button" onClick={() => { setIdeaFormOpen(true); setEditingIdeaId(null); }}>
+                    + New idea
+                  </button>
                 </header>
+
+                {ideaFormOpen && (
+                  <form className="workspace-card workspace-idea-form" onSubmit={submitIdea}>
+                    <div className="workspace-card-header">
+                      <div>
+                        <span className="section-label">{editingIdeaId ? "EDIT IDEA" : "NEW IDEA"}</span>
+                        <h2>{editingIdeaId ? "Update idea details" : "Add an idea to your library"}</h2>
+                      </div>
+                    </div>
+                    <div className="workspace-form-grid">
+                      <label>
+                        <span>Title *</span>
+                        <input required maxLength={140} value={ideaForm.title} onChange={(event) => setIdeaForm((form) => ({ ...form, title: event.target.value }))} placeholder="Give your idea a clear title" />
+                      </label>
+                      <label>
+                        <span>Category</span>
+                        <input maxLength={40} value={ideaForm.category} onChange={(event) => setIdeaForm((form) => ({ ...form, category: event.target.value }))} placeholder="e.g. AI, Education, Business" />
+                      </label>
+                      <label>
+                        <span>Platforms (comma separated)</span>
+                        <input value={ideaForm.platforms} onChange={(event) => setIdeaForm((form) => ({ ...form, platforms: event.target.value }))} placeholder="Facebook, YouTube, X" />
+                      </label>
+                    </div>
+                    <label className="workspace-idea-description">
+                      <span>Description / angle</span>
+                      <textarea rows={3} maxLength={1200} value={ideaForm.description} onChange={(event) => setIdeaForm((form) => ({ ...form, description: event.target.value }))} placeholder="What is the idea about, and why might it matter?" />
+                    </label>
+                    <div className="workspace-create-actions">
+                      <button className="secondary-button" type="button" onClick={resetIdeaForm}>Cancel</button>
+                      <button className="primary-button" type="submit">{editingIdeaId ? "Save changes" : "Add idea"}</button>
+                    </div>
+                  </form>
+                )}
+
+                <section className="workspace-card workspace-idea-tools">
+                  <label>
+                    <span>Search ideas</span>
+                    <input type="search" value={ideaSearch} onChange={(event) => setIdeaSearch(event.target.value)} placeholder="Search title, description, category, or platform" />
+                  </label>
+                  <label>
+                    <span>Category</span>
+                    <select value={ideaCategoryFilter} onChange={(event) => setIdeaCategoryFilter(event.target.value)}>
+                      {ideaCategories.map((category) => <option key={category} value={category}>{category}</option>)}
+                    </select>
+                  </label>
+                  <span className="workspace-idea-count">{filteredIdeas.length} of {savedIdeas.length} ideas</span>
+                </section>
 
                 {savedIdeas.length === 0 ? (
                   <section className="workspace-empty">
                     <span className="section-label">IDEAS LIBRARY</span>
-                    <h1>No saved ideas yet</h1>
-                    <p>
-                      Go to Discover and save an opportunity you want to explore.
-                      Your saved ideas will stay here when you return.
-                    </p>
-                    <button
-                      className="primary-button"
-                      type="button"
-                      onClick={() => openWorkspaceView("Discover")}
-                    >
-                      Explore Discover
-                      <span aria-hidden="true">→</span>
-                    </button>
+                    <h2>No ideas yet</h2>
+                    <p>Create your first idea or save an opportunity from Discover.</p>
+                    <button className="primary-button" type="button" onClick={() => setIdeaFormOpen(true)}>Create first idea</button>
                   </section>
+                ) : filteredIdeas.length === 0 ? (
+                  <section className="workspace-empty"><strong>No matching ideas</strong><p>Try another search term or category.</p></section>
                 ) : (
                   <div className="workspace-discover-grid">
-                    {savedIdeas.map((idea) => (
-                      <article
-                        className="workspace-card workspace-opportunity"
-                        key={idea.id}
-                      >
+                    {filteredIdeas.map((idea) => (
+                      <article className="workspace-card workspace-opportunity" key={idea.id}>
                         <div className="workspace-opportunity-top">
-                          <span className="section-label">{idea.category}</span>
-                          <span className="workspace-signal">{idea.status}</span>
+                          <span className="section-label">{idea.category || "General"}</span>
+                          <span className="workspace-signal">{idea.status || "Saved"}</span>
                         </div>
-
                         <h2>{idea.title}</h2>
-                        <p>{idea.description}</p>
-
+                        <p>{idea.description || "No description added yet."}</p>
                         <div className="workspace-platform-tags">
-                          {idea.platforms.map((platform) => (
-                            <span key={platform}>{platform}</span>
-                          ))}
+                          {(idea.platforms || []).map((platform) => <span key={platform}>{platform}</span>)}
                         </div>
-
                         <div className="workspace-opportunity-actions">
-                          <button
-                            className="primary-button"
-                            type="button"
-                            onClick={() => startResearch(idea)}
-                          >
-                            Start Research
-                            <span aria-hidden="true">→</span>
-                          </button>
-
-                          <button
-                            className="secondary-button workspace-save-button"
-                            type="button"
-                            onClick={() => removeIdea(idea.id)}
-                          >
-                            Remove from Ideas
-                            <span aria-hidden="true">×</span>
-                          </button>
+                          <button className="primary-button" type="button" onClick={() => startResearch(idea)}>Open research <span aria-hidden="true">→</span></button>
+                          <button className="secondary-button workspace-save-button" type="button" onClick={() => editIdea(idea)}>Edit</button>
+                          <button className="secondary-button workspace-save-button" type="button" onClick={() => removeIdea(idea.id)}>Delete</button>
                         </div>
                       </article>
                     ))}
@@ -732,22 +825,29 @@ function App() {
                 </header>
 
                 {!activeResearchId || !researchData[activeResearchId] ? (
-                  <section className="workspace-empty">
-                    <span className="section-label">RESEARCH LIBRARY</span>
-                    <h1>Select an idea to research</h1>
-                    <p>
-                      Start from a saved idea in your Ideas workspace and build the
-                      research behind it.
-                    </p>
-                    <button
-                      className="primary-button"
-                      type="button"
-                      onClick={() => openWorkspaceView("Ideas")}
-                    >
-                      Open Ideas
-                      <span aria-hidden="true">→</span>
-                    </button>
-                  </section>
+                  researchItems.length === 0 ? (
+                    <section className="workspace-empty">
+                      <span className="section-label">RESEARCH LIBRARY</span>
+                      <h2>No research records yet</h2>
+                      <p>Start research from any idea in your Ideas library. Your notes, findings, and references will appear here.</p>
+                      <button className="primary-button" type="button" onClick={() => openWorkspaceView("Ideas")}>Open Ideas <span aria-hidden="true">→</span></button>
+                    </section>
+                  ) : (
+                    <div className="workspace-discover-grid">
+                      {researchItems.map((record) => (
+                        <article className="workspace-card workspace-opportunity" key={record.ideaId}>
+                          <div className="workspace-opportunity-top"><span className="section-label">{record.category || "General"}</span><span className="workspace-signal">Updated {record.updatedAt ? new Date(record.updatedAt).toLocaleDateString() : "—"}</span></div>
+                          <h2>{record.title}</h2>
+                          <p>{record.findings || record.notes || "Research record started. Add notes, findings, and source references."}</p>
+                          <div className="workspace-platform-tags"><span>{record.sources ? "Sources added" : "No sources yet"}</span></div>
+                          <div className="workspace-opportunity-actions">
+                            <button className="primary-button" type="button" onClick={() => { setActiveResearchId(record.ideaId); }}>Continue research</button>
+                            <button className="secondary-button workspace-save-button" type="button" onClick={() => removeResearch(record.ideaId)}>Delete research</button>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  )
                 ) : (
                   <div className="workspace-research">
                     <section className="workspace-card workspace-research-brief">
@@ -827,9 +927,16 @@ function App() {
                         <button
                           className="secondary-button"
                           type="button"
+                          onClick={() => setActiveResearchId(null)}
+                        >
+                          ← Research Library
+                        </button>
+                        <button
+                          className="secondary-button"
+                          type="button"
                           onClick={() => openWorkspaceView("Ideas")}
                         >
-                          ← Back to Ideas
+                          Ideas
                         </button>
 
                         <button
