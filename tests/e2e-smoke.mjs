@@ -30,7 +30,7 @@ try {
   await page.getByRole("heading", { name: "E2E QA Opportunity" }).waitFor();
   await page.getByRole("button", { name: /Open research/i }).click();
   await page.getByRole("heading", { name: "Develop your idea" }).waitFor();
-  await page.getByLabel("Research notes").fill("Verified research notes from browser E2E.");
+  await page.getByPlaceholder("Capture context, questions, audience needs, competitors, examples, or useful observations...").fill("Verified research notes from browser E2E.");
   await page.getByRole("button", { name: /Save Research/i }).click();
   await page.getByRole("button", { name: /Move to Create/i }).click();
   await page.getByRole("heading", { name: "Build your content" }).waitFor();
