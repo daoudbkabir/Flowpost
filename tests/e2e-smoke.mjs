@@ -24,7 +24,8 @@ try {
   await page.getByLabel("Description").fill("A browser-driven workflow verification entry.");
   await page.getByRole("button", { name: "Save opportunity" }).click();
   await page.getByRole("heading", { name: "E2E QA Opportunity" }).waitFor();
-  await page.getByRole("button", { name: "Save to Ideas" }).click();
+  const ideaCard = page.locator("article").filter({ has: page.getByRole("heading", { name: "E2E QA Opportunity" }) });
+  await ideaCard.getByRole("button", { name: "Save to Ideas" }).click();
   await page.getByRole("heading", { name: "Ideas", exact: true }).waitFor();
   await page.getByRole("heading", { name: "E2E QA Opportunity" }).waitFor();
   await page.getByRole("button", { name: /Open research/i }).click();
