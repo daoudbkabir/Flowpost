@@ -644,9 +644,9 @@ function App() {
                   <button
                     className="primary-button"
                     type="button"
-                    onClick={() => openWorkspaceView("Create")}
+                    onClick={() => openWorkspaceView("Ideas")}
                   >
-                    + Create
+                    + Create from idea
                   </button>
                 </header>
 
@@ -1215,8 +1215,8 @@ function App() {
               <section className="workspace-card"><header className="workspace-header"><div><span className="section-label">SETTINGS</span><h1>Workspace settings</h1><p>Data is stored in this browser using localStorage.</p></div></header>
                 <p>Clearing browser site data can remove your ideas, research, and drafts. Export a backup before clearing this browser.</p>
                 <div className="workspace-create-actions">
-                  <button className="secondary-button" type="button" onClick={() => { const payload = { exportedAt: new Date().toISOString(), ideas: savedIdeas, research: researchData, drafts: createData }; const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = `flowpost-backup-${new Date().toISOString().slice(0, 10)}.json`; link.click(); URL.revokeObjectURL(url); }}>Export workspace data</button>
-                  <button className="secondary-button" type="button" onClick={() => { const input = document.createElement("input"); input.type = "file"; input.accept = "application/json,.json"; input.onchange = (event) => { const file = event.target.files?.[0]; if (!file) return; const reader = new FileReader(); reader.onload = () => { try { const backup = JSON.parse(String(reader.result)); const validation = validateWorkspaceBackup(backup); if (!validation.valid) throw new Error(validation.error); if (!window.confirm("Restore this backup and replace the current local workspace data? Export a backup first if you may need the current data.")) return; setSavedIdeas(backup.ideas); setResearchData(backup.research); setCreateData(backup.drafts); window.alert("Workspace backup restored."); } catch { window.alert("Could not restore this backup. Check that it is a valid FlowPost export."); } }; reader.readAsText(file); }; input.click(); }}>Import workspace backup</button>
+                  <button className="secondary-button" type="button" onClick={() => { const payload = { exportedAt: new Date().toISOString(), ideas: savedIdeas, research: researchData, drafts: createData, discover: discoverItems }; const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = `flowpost-backup-${new Date().toISOString().slice(0, 10)}.json`; link.click(); URL.revokeObjectURL(url); }}>Export workspace data</button>
+                  <button className="secondary-button" type="button" onClick={() => { const input = document.createElement("input"); input.type = "file"; input.accept = "application/json,.json"; input.onchange = (event) => { const file = event.target.files?.[0]; if (!file) return; const reader = new FileReader(); reader.onload = () => { try { const backup = JSON.parse(String(reader.result)); const validation = validateWorkspaceBackup(backup); if (!validation.valid) throw new Error(validation.error); if (!window.confirm("Restore this backup and replace the current local workspace data? Export a backup first if you may need the current data.")) return; setSavedIdeas(backup.ideas); setResearchData(backup.research); setCreateData(backup.drafts); if (Array.isArray(backup.discover)) setDiscoverItems(backup.discover); window.alert("Workspace backup restored."); } catch { window.alert("Could not restore this backup. Check that it is a valid FlowPost export."); } }; reader.readAsText(file); }; input.click(); }}>Import workspace backup</button>
                 </div>
               </section>
             )}
