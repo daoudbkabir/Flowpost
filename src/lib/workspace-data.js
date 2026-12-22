@@ -18,6 +18,18 @@ export function validateWorkspaceBackup(backup) {
     }
   }
 
+  if (backup.discover !== undefined) {
+    if (!Array.isArray(backup.discover)) return { valid: false, error: "Discover entries must be an array." };
+    const discoverIds = new Set();
+    for (const item of backup.discover) {
+      if (!isRecord(item) || typeof item.id !== "string" || !item.id.trim() || typeof item.title !== "string" || !item.title.trim()) {
+        return { valid: false, error: "Each discover entry must have a non-empty ID and title." };
+      }
+      if (discoverIds.has(item.id)) return { valid: false, error: "Discover entry IDs must be unique." };
+      discoverIds.add(item.id);
+    }
+  }
+
   for (const [id, record] of Object.entries(backup.research)) {
     if (!isRecord(record) || (record.ideaId !== undefined && record.ideaId !== id)) {
       return { valid: false, error: "Research records must be objects keyed by their idea ID." };
