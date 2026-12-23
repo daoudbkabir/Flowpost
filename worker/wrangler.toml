@@ -8,5 +8,5 @@ ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
 [[d1_databases]]
 binding = "DB"
 database_name = "flowpost"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "54b099f5-5e11-429a-a758-df8ed1fd45a1"
 migrations_dir = "migrations"
