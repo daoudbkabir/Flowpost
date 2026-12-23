@@ -70,6 +70,13 @@ try {
   const restored = await restoreDialog;
   if (restored.type() !== "alert" || restored.message() !== "Workspace backup restored.") throw new Error("Backup restore did not report success.");
   await restored.accept();
+  await page.getByText("PHASE 2 · CLOUD WORKSPACE").waitFor();
+  await page.getByLabel("Worker API URL").fill("https://worker.example");
+  await page.getByLabel("Workspace ID").fill("test-workspace-id");
+  await page.getByLabel("Access token").fill("test-token");
+  await page.getByRole("button", { name: "Create cloud workspace" }).waitFor();
+  await page.getByRole("button", { name: "Load cloud copy" }).waitFor();
+  await page.getByRole("button", { name: "Save current data to cloud" }).waitFor();
   if (pageErrors.length) throw new Error(`Browser runtime errors: ${pageErrors.join(" | ")}`);
-  console.log("PASS: landing, navigation, Discover, Ideas, Research, Create, Publish, Analytics persistence, backup export/import.");
+  console.log("PASS: landing, navigation, Discover, Ideas, Research, Create, Publish, Analytics persistence, backup export/import, Phase 2 cloud controls.");
 } finally { if (browser) await browser.close(); server.kill("SIGTERM"); }
