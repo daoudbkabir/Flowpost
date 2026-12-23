@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { validateWorkspaceBackup } from "./lib/workspace-data.js";
+import { createCloudWorkspace, loadCloudWorkspace, saveCloudWorkspace, rotateCloudWorkspaceToken } from "./lib/cloud-workspace.js";
 
 const platforms = [
   "Facebook",
@@ -211,6 +212,76 @@ function App() {
   });
   const [activeCreateId, setActiveCreateId] = useState(null);
   const [savedFlash, setSavedFlash] = useState(null);
+  const [cloudConfig, setCloudConfig] = useState(() => {
+    try { return JSON.parse(window.localStorage.getItem("flowpost-cloud-config") || "{}"); }
+    catch { return {}; }
+  });
+  const [cloudStatus, setCloudStatus] = useState("");
+  const [cloudBusy, setCloudBusy] = useState(false);
+  const [cloudVersion, setCloudVersion] = useState(null);
+
+  const currentWorkspaceData = () => ({
+    ideas: savedIdeas,
+    research: researchData,
+    drafts: createData,
+    discover: discoverItems,
+  });
+
+  const updateCloudConfig = (updates) => {
+    setCloudConfig((current) => {
+      const next = { ...current, ...updates };
+      try { window.localStorage.setItem("flowpost-cloud-config", JSON.stringify(next)); } catch {}
+      return next;
+    });
+  };
+
+  const createRemoteWorkspace = async () => {
+    if (!cloudConfig.apiUrl) { setCloudStatus("Enter your Worker API URL first."); return; }
+    setCloudBusy(true); setCloudStatus("Creating cloud workspace…");
+    try {
+      const result = await createCloudWorkspace(cloudConfig.apiUrl, currentWorkspaceData());
+      updateCloudConfig({ workspaceId: result.id, token: result.token });
+      setCloudVersion(result.version);
+      setCloudStatus("Cloud workspace created. Save your access token securely; it is shown only once by the API.");
+    } catch (error) { setCloudStatus(error.message); }
+    finally { setCloudBusy(false); }
+  };
+
+  const pullRemoteWorkspace = async () => {
+    if (!cloudConfig.apiUrl || !cloudConfig.workspaceId || !cloudConfig.token) { setCloudStatus("Enter the Worker URL, workspace ID, and access token."); return; }
+    setCloudBusy(true); setCloudStatus("Loading cloud workspace…");
+    try {
+      const result = await loadCloudWorkspace(cloudConfig.apiUrl, cloudConfig.workspaceId, cloudConfig.token);
+      const validation = validateWorkspaceBackup(result.data);
+      if (!validation.valid) throw new Error("Cloud data failed validation: " + validation.error);
+      if (!window.confirm("Replace this browser's current workspace with the cloud copy? Export a backup first if needed.")) { setCloudStatus("Cloud load cancelled."); return; }
+      setSavedIdeas(result.data.ideas); setResearchData(result.data.research); setCreateData(result.data.drafts); setDiscoverItems(result.data.discover || []);
+      setCloudVersion(result.version); setCloudStatus("Cloud workspace loaded into this browser.");
+    } catch (error) { setCloudStatus(error.message); }
+    finally { setCloudBusy(false); }
+  };
+
+  const pushRemoteWorkspace = async () => {
+    if (!cloudConfig.apiUrl || !cloudConfig.workspaceId || !cloudConfig.token) { setCloudStatus("Enter the Worker URL, workspace ID, and access token."); return; }
+    if (!Number.isInteger(cloudVersion)) { setCloudStatus("Load the cloud workspace first so its current version can be checked."); return; }
+    setCloudBusy(true); setCloudStatus("Saving workspace to cloud…");
+    try {
+      const result = await saveCloudWorkspace(cloudConfig.apiUrl, cloudConfig.workspaceId, cloudConfig.token, currentWorkspaceData(), cloudVersion);
+      setCloudVersion(result.version); setCloudStatus("Cloud workspace saved. Version " + result.version + ".");
+    } catch (error) { setCloudStatus(error.status === 409 ? "Cloud save conflict. Load the latest cloud copy before saving again." : error.message); }
+    finally { setCloudBusy(false); }
+  };
+
+  const rotateRemoteToken = async () => {
+    if (!cloudConfig.apiUrl || !cloudConfig.workspaceId || !cloudConfig.token) { setCloudStatus("Connect a cloud workspace first."); return; }
+    if (!window.confirm("Rotate the cloud access token? The old token will stop working immediately.")) return;
+    setCloudBusy(true); setCloudStatus("Rotating access token…");
+    try {
+      const result = await rotateCloudWorkspaceToken(cloudConfig.apiUrl, cloudConfig.workspaceId, cloudConfig.token);
+      updateCloudConfig({ token: result.token }); setCloudStatus("Access token rotated. Update your secure backup with the new token.");
+    } catch (error) { setCloudStatus(error.message); }
+    finally { setCloudBusy(false); }
+  };
 
   const flashSaved = (kind) => {
     setSavedFlash(kind);
@@ -1212,11 +1283,31 @@ function App() {
             )}
 
             {workspaceView === "Settings" && (
-              <section className="workspace-card"><header className="workspace-header"><div><span className="section-label">SETTINGS</span><h1>Workspace settings</h1><p>Data is stored in this browser using localStorage.</p></div></header>
-                <p>Clearing browser site data can remove your ideas, research, and drafts. Export a backup before clearing this browser.</p>
+              <section className="workspace-card">
+                <header className="workspace-header"><div><span className="section-label">SETTINGS</span><h1>Workspace settings</h1><p>Local backup and optional Cloudflare cloud workspace.</p></div></header>
+                <p>Browser data remains available locally. Cloud sync is an explicit manual action in this Phase 2 milestone; nothing is uploaded automatically.</p>
                 <div className="workspace-create-actions">
                   <button className="secondary-button" type="button" onClick={() => { const payload = { exportedAt: new Date().toISOString(), ideas: savedIdeas, research: researchData, drafts: createData, discover: discoverItems }; const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = `flowpost-backup-${new Date().toISOString().slice(0, 10)}.json`; link.click(); URL.revokeObjectURL(url); }}>Export workspace data</button>
                   <button className="secondary-button" type="button" onClick={() => { const input = document.createElement("input"); input.type = "file"; input.accept = "application/json,.json"; input.onchange = (event) => { const file = event.target.files?.[0]; if (!file) return; const reader = new FileReader(); reader.onload = () => { try { const backup = JSON.parse(String(reader.result)); const validation = validateWorkspaceBackup(backup); if (!validation.valid) throw new Error(validation.error); if (!window.confirm("Restore this backup and replace the current local workspace data? Export a backup first if you may need the current data.")) return; setSavedIdeas(backup.ideas); setResearchData(backup.research); setCreateData(backup.drafts); if (Array.isArray(backup.discover)) setDiscoverItems(backup.discover); window.alert("Workspace backup restored."); } catch { window.alert("Could not restore this backup. Check that it is a valid FlowPost export."); } }; reader.readAsText(file); }; input.click(); }}>Import workspace backup</button>
+                </div>
+                <div className="workspace-card" style={{ marginTop: "24px" }}>
+                  <span className="section-label">PHASE 2 · CLOUD WORKSPACE</span>
+                  <h2>Connect Cloudflare Worker</h2>
+                  <p>Deploy the Worker and D1 database first. Then enter the Worker URL below. Do not share the access token.</p>
+                  <div className="workspace-form-grid">
+                    <label><span>Worker API URL</span><input type="url" placeholder="https://flowpost-api.your-subdomain.workers.dev" value={cloudConfig.apiUrl || ""} onChange={(event) => updateCloudConfig({ apiUrl: event.target.value })}/></label>
+                    <label><span>Workspace ID</span><input value={cloudConfig.workspaceId || ""} onChange={(event) => updateCloudConfig({ workspaceId: event.target.value })}/></label>
+                    <label><span>Access token</span><input type="password" autoComplete="off" value={cloudConfig.token || ""} onChange={(event) => updateCloudConfig({ token: event.target.value })}/></label>
+                  </div>
+                  <div className="workspace-create-actions">
+                    <button className="primary-button" type="button" disabled={cloudBusy} onClick={createRemoteWorkspace}>Create cloud workspace</button>
+                    <button className="secondary-button" type="button" disabled={cloudBusy} onClick={pullRemoteWorkspace}>Load cloud copy</button>
+                    <button className="secondary-button" type="button" disabled={cloudBusy} onClick={pushRemoteWorkspace}>Save current data to cloud</button>
+                    <button className="secondary-button" type="button" disabled={cloudBusy} onClick={rotateRemoteToken}>Rotate access token</button>
+                  </div>
+                  {cloudVersion !== null && <p>Last loaded/saved cloud version: {cloudVersion}</p>}
+                  <p role="status" aria-live="polite">{cloudBusy ? "Working…" : cloudStatus}</p>
+                  <p><strong>Security note:</strong> The token is stored in this browser's localStorage. Anyone with this browser profile can access the workspace. Use this personal MVP only on a trusted device; full account login and recovery are not implemented.</p>
                 </div>
               </section>
             )}
