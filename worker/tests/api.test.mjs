@@ -33,7 +33,7 @@ class MemoryD1 {
         }
         throw new Error("Unexpected SQL: " + sql);
       },
-      first: async () => this.rows.get(values[0]) || null,
+      first: async () => { const row = this.rows.get(values[0]); return row ? { ...row } : null; },
     };
     return statement;
   }
@@ -50,7 +50,7 @@ const call = async (req, bindings) => {
 };
 
 test("health endpoint responds without a database binding", async () => {
-  const { response, body } = await call(request("/api/health"), {});
+  const { response, body } = await call(request("/api/health", "GET", undefined, undefined, null), {});
   assert.equal(response.status, 200);
   assert.equal(body.ok, true);
 });
