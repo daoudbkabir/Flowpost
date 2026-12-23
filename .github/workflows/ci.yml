@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/universal-social-agent-foundation
+      - feat/phase-2-cloud-workspace
   pull_request:
     branches:
       - main
@@ -37,3 +38,7 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Run browser workflow smoke test
         run: node tests/e2e-smoke.mjs
+      - name: Run Phase 2 Worker tests
+        run: npm run test:worker
+      - name: Verify Worker syntax
+        run: node --check worker/src/index.js
