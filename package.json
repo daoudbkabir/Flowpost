@@ -8,7 +8,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test",
-    "verify": "npm test && npm run build"
+    "verify": "npm test && npm run build",
+    "test:worker": "node --test worker/tests/*.test.mjs",
+    "verify:phase2": "npm run verify && npm run test:worker && node --check worker/src/index.js"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^6.1.1",
