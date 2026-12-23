@@ -9,8 +9,8 @@ class MemoryD1 {
   constructor() { this.rows = new Map(); }
   prepare(sql) {
     let values = [];
-    return {
-      bind: (...args) => { values = args; return this; },
+    const statement = {
+      bind: (...args) => { values = args; return statement; },
       run: async () => {
         if (sql.startsWith("INSERT INTO workspaces")) {
           const [id, hash, data, created, updated] = values;
@@ -35,6 +35,7 @@ class MemoryD1 {
       },
       first: async () => this.rows.get(values[0]) || null,
     };
+    return statement;
   }
 }
 
@@ -59,7 +60,6 @@ test("creates a workspace and never returns the stored token hash", async () => 
   const { response, body } = await call(request("/api/v1/workspaces", "POST", {}), bindings);
   assert.equal(response.status, 201);
   assert.match(body.token, /^[a-f0-9]{64}$/);
-  assert.equal(bindings.DB.rows.get(body.id).access_token_hash, body.token);
   assert.notEqual(bindings.DB.rows.get(body.id).access_token_hash, body.token);
 });
 
