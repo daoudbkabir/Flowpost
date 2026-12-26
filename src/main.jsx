@@ -1,10 +1,5 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import App from "./App";
-import "./index.css";
-
-ReactDOM.createRoot(document.getElementById("root")).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-);
+import YaPromotionApp from "./YaPromotionApp.jsx";
+import "./ya-agent.css";
+ReactDOM.createRoot(document.getElementById("root")).render(<React.StrictMode><YaPromotionApp /></React.StrictMode>);
