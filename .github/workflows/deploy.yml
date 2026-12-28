@@ -5,6 +5,12 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      source_branch:
+        description: Branch to build and publish to GitHub Pages
+        required: true
+        default: feat/phase-2-cloud-workspace
+        type: string
 
 permissions:
   contents: read
@@ -20,8 +26,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout selected source
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_branch || github.ref }}
 
       - name: Setup Node
         uses: actions/setup-node@v4
